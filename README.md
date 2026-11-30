@@ -57,6 +57,48 @@
 
 모든 업무·대화·보고서·설정은 사용하는 브라우저의 localStorage에 자동 저장됩니다. 남길 보고서는 각 보고서의 `.md`·`.txt` 내려받기로 보관하세요.
 
+## 🛰️ 한솔 통합 관제 · AI 사단 지시판 (2026-12-01 추가)
+
+상단 탭 **🛰️ 관제**에서 두 가지를 봅니다. (건물 5층·결재함 기능은 그대로입니다)
+
+### 1) 사업·자동화 현황 카드
+
+| 카드 | 링크 | 상태 |
+|---|---|---|
+| 한솔 토크 살롱 | https://hansoltalk.kr/ | 라이브 |
+| 한솔 명리상담소 | https://gdhan77-cell.github.io/hansol-saju/ | 라이브 |
+| 블로그·카드뉴스 | https://blog.naver.com/gdhan7 | 운영 중 |
+| AI 대장 단톡방 | https://gdhan77-cell.github.io/ai-debate-room/ | 라이브 |
+| 무료 AI 허브 | https://gdhan77-cell.github.io/free-ai-hub/ | 라이브 |
+| 전국 시낭송대회 일정 | https://gdhan77-cell.github.io/poetry-contest-calendar/ | 라이브 |
+| 보내굿노트 | https://gdhan77-cell.github.io/bonae-goodnote/ | 라이브 |
+| 유튜브 7단계 | (미배포 · `documents/유튜브_7단계_자동화_웹앱.html`) | 파일 보관 |
+| 이 AI 오피스 | https://gdhan77-cell.github.io/han-ai-office/ | 라이브 |
+
+링크는 2026-12-01 HTTP 200을 확인한 값입니다. 카드 문구는 `index.html`의 `OPS_CARDS` 배열에서 고칩니다.
+
+### 2) AI 사단 지시판 (구글 시트 실시간)
+
+- 위쪽에 지시 내용을 적고 **담당 AI**(연지(사단장)/클로드/챗GPT/제미나이/무료AI)와 **분류**(업무/초안/검수/아이디어)를 고른 뒤 **[지시 내리기]** → 구글 시트 「연지 AI 사단 작업함」에 바로 한 줄 추가.
+- 아래 목록에서 `작업 ID · 담당 AI · 분류 · 상태(대기/진행 중/검수 대기/완료) · 요약 답변 · 상세 결과(접기/펼치기)`를 보고, **전체/대기/진행 중/완료**로 걸러 봅니다.
+- 헤더 배지 **📄 대본·원고는 초안·임시저장까지만, 최종 발행은 대표님 확인 후** 원칙을 화면에 고정했습니다.
+
+### 연동 정보
+
+| 항목 | 값 |
+|---|---|
+| 작업함 시트 | `연지 AI 사단 작업함` · https://docs.google.com/spreadsheets/d/1Q2XvANmoPaQUM1F7-NDQ_g-U5f9C3gmEc-v7MlYWkGI/edit |
+| 시트 탭·범위 | `Tasks` · `A1:I` (Id, Task, Status, Category, Assignee, Reply, Result, CreatedAt, UpdatedAt) |
+| 브리지(Apps Script 웹앱) | https://script.google.com/macros/s/AKfycbw3GZZnJbExmLHdsbxZ59zNW-GhmryFFx-Nn3SCdlq-o5eJCMUG5qAF5PNCY5ZnA3E/exec |
+| 브리지 동작 | `GET ?action=ping\|list`, `POST {action:'add'\|'update'\|'delete'\|'list'\|'ping'}` (Content-Type: text/plain) |
+| 연결 설정 | 브라우저 설정 탭 **🥒 연지 AI 사단 작업함** 카드 (값은 `hanoffice.squad.v1`에 저장) |
+
+같은 시트를 **AI 대장 단톡방**의 🥒 버튼도 함께 씁니다. 그래서 단톡방에서 보낸 토론·초안이 이 지시판에도 그대로 보입니다.
+
+## 모델
+
+클로드 기본값은 **`claude-sonnet-5-5`**, 재시도는 `claude-sonnet-4-6`만 합니다. **`claude-sonnet-4-5`는 2026-12-01 퇴역**해 기본값·후보 목록에서 삭제했습니다.
+
 ### 사용법
 
 설정 → **실행 모드**를 [무료 AI 자동 전환 (클로드 절약)]으로 두고, **🆓 무료 AI 키 풀** 카드에 키를 추가합니다. 부서 업무를 무료 키가 처리하고, 결재 줄 보고서에 어느 AI가 답했는지 표시됩니다.
