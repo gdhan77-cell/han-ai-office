@@ -1739,19 +1739,28 @@ input[type=text]:focus,input[type=password]:focus,textarea:focus,.sel:focus{bord
     testClaude: testClaude,
     usableCount: usableCount,
     poolSummary: poolSummary,
-    /* 앱 설정 화면의 무료 키 입력칸이 쓰는 통로 — 첫 번째 키 읽기/쓰기 */
+    /* 앱 설정 화면의 무료 키 입력칸이 쓰는 통로 — 실제 키가 채워진 항목을 우선한다. */
     keyOf: function (type) {
       var list = load().providers.filter(function (p) { return p.type === type; });
+      for (var i = 0; i < list.length; i++) {
+        var k = clean(list[i].apiKey);
+        if (k) return k;
+      }
       return list.length ? clean(list[0].apiKey) : '';
     },
     setKey: function (type, key) {
       if (!TYPES[type]) return '';
       var v = clean(key);
       var pool = load();
-      var p = null;
+      var p = null, first = null;
       for (var i = 0; i < pool.providers.length; i++) {
-        if (pool.providers[i].type === type) { p = pool.providers[i]; break; }
+        if (pool.providers[i].type === type) {
+          if (!first) first = pool.providers[i];
+          /* keyOf와 같은 칸을 고친다 — 키가 들어 있는 첫 번째 칸. */
+          if (!p && clean(pool.providers[i].apiKey)) p = pool.providers[i];
+        }
       }
+      if (!p) p = first;
       if (!p) {
         if (!v) return '';
         p = ensureType(pool, type);
@@ -2425,6 +2434,8 @@ input[type=text]:focus,input[type=password]:focus,textarea:focus,.sel:focus{bord
     running: {}
   };
   let poolUI = null;
+  /* 그록·오픈라우터 입력칸에 키 풀에서 마지막으로 채워 넣은 값 — 지워졌는지와 새로 입력한 값인지 가른다. */
+  const freeKeyShown = { groq: '', openrouter: '' };
 
   function loadState() {
     let raw = null;
@@ -2910,21 +2921,33 @@ input[type=text]:focus,input[type=password]:focus,textarea:focus,.sel:focus{bord
       $('st_' + p).textContent = s.keys[p] ? '저장됨 · ' + (s.models[p] || '') : '키 없음';
       $('st_' + p).style.color = s.keys[p] ? 'var(--ok)' : 'var(--ink3)';
     });
-    /* 그록·오픈라우터는 무료 키라서 무료 키 풀(han_free_ai_pool_v1)에서 읽고 쓴다. */
+    /* 그록·오픈라우터는 무료 키라서 무료 키 풀(han_free_ai_pool_v1)에서 읽고 쓴다.
+       입력 중이거나 방금 입력한 값이 아직 키 풀에 반영되기 전이면 입력칸을 절대 덮어쓰지 않는다.
+       (테스트 버튼을 눌러 포커스가 옮겨가도 입력한 키가 사라지지 않게 하는 핵심.) */
     ['groq', 'openrouter'].forEach((p) => {
       const el = $('key_' + p);
       if (!el) return;
       const v = window.HanFreeAI ? HanFreeAI.keyOf(p) : '';
-      if (document.activeElement !== el) el.value = v;
+      const typed = (el.value || '').trim();
+      if (document.activeElement !== el) {
+        if (v) {
+          /* 키 풀에 저장된 값이 있으면 그 값을 보여 준다. */
+          if (el.value !== v) el.value = v;
+          freeKeyShown[p] = v;
+        } else if (typed && typed === freeKeyShown[p]) {
+          /* 화면에 있던 값이 키 풀에서 지워진 경우에만 비운다. */
+          el.value = '';
+          freeKeyShown[p] = '';
+        }
+        /* 그 밖에는 방금 입력한(아직 저장 전) 값을 그대로 둔다. */
+      }
       el.type = 'password';
-      const st = $('st_' + p);
-      st.textContent = v ? '무료 키 풀에 저장됨' : '키 없음';
-      st.style.color = v ? 'var(--ok)' : 'var(--ink3)';
+      freeKeyStatus(p);
     });
     $('setMode').value = s.mode;
     $('setDelegate').value = s.delegate;
     $('setMaxTokens').value = String(s.maxTokens);
-    if (poolUI && poolUI.refresh) poolUI.refresh();
+    /* 여기서 키 풀 UI를 다시 그리지 않는다 — 무료 키 풀 입력칸의 값·테스트 결과가 날아간다. */
     $$('#scaleSeg button').forEach((b) => b.setAttribute('aria-pressed', String(Number(b.dataset.scale) === Number(s.scale))));
     $('delegateWrap').style.opacity = s.mode === 'delegate' ? '1' : '.75';
 
@@ -3783,13 +3806,18 @@ input[type=text]:focus,input[type=password]:focus,textarea:focus,.sel:focus{bord
     syncSettingsForm();
     toast('키를 지웠습니다. 데모 모드로 돌아갑니다.');
   }
-  /* 그록·오픈라우터 무료 키 — 무료 키 풀에 저장하고 그 자리에서 확인한다. */
+  /* 그록·오픈라우터 무료 키 — 무료 키 풀에 저장하고 그 자리에서 확인한다.
+     이 함수는 입력칸의 키를 지우지 않는다. 테스트가 실패해도 입력한 값은 그대로 남긴다. */
   async function testFreeProvider(p) {
-    const key = ($('key_' + p).value || '').trim();
+    const el = $('key_' + p);
+    const key = ((el && el.value) || '').trim();
     const st = $('st_' + p);
     const label = p === 'groq' ? '그록' : '오픈라우터';
     if (!key) { st.textContent = '키를 입력하세요'; st.style.color = 'var(--warn)'; return; }
     if (!window.HanFreeAI) { st.textContent = '무료 AI 엔진을 불러오지 못했습니다'; st.style.color = 'var(--warn)'; return; }
+    /* 입력한 키를 먼저 키 풀에 남긴다 — 확인 중에 화면이 다시 그려져도 사라지지 않는다. */
+    HanFreeAI.setKey(p, key);
+    freeKeyShown[p] = key;
     st.textContent = '확인 중…'; st.style.color = 'var(--ink3)';
     let r = null;
     try {
@@ -3808,30 +3836,65 @@ input[type=text]:focus,input[type=password]:focus,textarea:focus,.sel:focus{bord
       st.style.color = 'var(--warn)';
       st.title = (r && r.message) || '';
     }
+    /* 어떤 경우에도 입력칸이 비어 버리지 않게 마지막으로 확인한다. */
+    if (el && !(el.value || '').trim()) el.value = key;
   }
 
-  /* 무료 키 풀(그록·오픈라우터)과 설정 입력칸을 맞춘다 — 입력 중인 칸과 다른 설정 값은 건드리지 않는다. */
+  /* 무료 키 입력칸의 값·상태 문구를 키 풀과 맞춘다(입력칸 자체는 건드리지 않는다). */
+  function freeKeyStatus(p) {
+    const el = $('key_' + p);
+    const st = $('st_' + p);
+    if (!st) return;
+    const v = window.HanFreeAI ? HanFreeAI.keyOf(p) : '';
+    const typed = el ? (el.value || '').trim() : '';
+    if (v && typed === v) { st.textContent = '무료 키 풀에 저장됨'; st.style.color = 'var(--ok)'; }
+    else if (typed) { st.textContent = '연결 테스트로 확인하세요'; st.style.color = 'var(--ink3)'; }
+    else { st.textContent = '키 없음'; st.style.color = 'var(--ink3)'; }
+  }
+
+  /* 입력하는 즉시 키 풀에 반영한다 — 재렌더링 없이 값만 저장하므로 타이핑이 끊기지 않는다. */
+  function syncFreeKeyInput(p) {
+    const el = $('key_' + p);
+    if (!el || !window.HanFreeAI) return;
+    const v = (el.value || '').trim();
+    if (v) {
+      HanFreeAI.setKey(p, v);
+      freeKeyShown[p] = v;
+    }
+    freeKeyStatus(p);
+  }
+
+  /* 무료 키 풀(그록·오픈라우터)과 설정 입력칸을 맞춘다 — 입력 중인 칸과 아직 저장 전인 값은 건드리지 않는다. */
   function syncFreeKeyRows() {
     if (!window.HanFreeAI) return;
     ['groq', 'openrouter'].forEach((p) => {
       const el = $('key_' + p);
       if (!el || document.activeElement === el) return;
       const v = HanFreeAI.keyOf(p);
-      if (el.value !== v) el.value = v;
-      const st = $('st_' + p);
-      if (st) {
-        st.textContent = v ? '무료 키 풀에 저장됨' : '키 없음';
-        st.style.color = v ? 'var(--ok)' : 'var(--ink3)';
+      const typed = (el.value || '').trim();
+      if (v) {
+        if (el.value !== v) el.value = v;
+        freeKeyShown[p] = v;
+      } else if (typed && typed === freeKeyShown[p]) {
+        /* 화면에 있던 값이 키 풀에서 지워진 경우에만 비운다. */
+        el.value = '';
+        freeKeyShown[p] = '';
       }
+      freeKeyStatus(p);
     });
   }
 
-  /* 그록·오픈라우터 무료 키를 무료 키 풀에 반영한다(앱 설정 화면 ↔ free-ai-hub 공유 저장소). */
-  function syncPoolKeys() {
+  /* 그록·오픈라우터 무료 키를 무료 키 풀에 반영한다(앱 설정 화면 ↔ free-ai-hub 공유 저장소).
+     빈 칸으로 다른 키를 지우지 않는다 — 지우기는 무료 키 풀 화면의 삭제 버튼으로 한다. */
+  function syncPoolKeys(only) {
     if (!window.HanFreeAI) return;
     ['groq', 'openrouter'].forEach((p) => {
+      if (only && p !== only) return;
       const el = $('key_' + p);
-      if (el) HanFreeAI.setKey(p, (el.value || '').trim());
+      const v = el ? (el.value || '').trim() : '';
+      if (!v) return;
+      HanFreeAI.setKey(p, v);
+      freeKeyShown[p] = v;
     });
     if (poolUI && poolUI.refresh) poolUI.refresh();
   }
@@ -4360,7 +4423,15 @@ input[type=text]:focus,input[type=password]:focus,textarea:focus,.sel:focus{bord
     ['groq', 'openrouter'].forEach((p) => {
       const el = $('key_' + p);
       if (!el) return;
-      el.addEventListener('change', () => { syncPoolKeys(); renderAll(); });
+      /* 입력하는 즉시 키 풀에 저장 — 테스트 버튼을 눌러 포커스가 옮겨가도 입력값이 사라지지 않는다.
+         change에서는 화면 전체(renderAll)를 다시 그리지 않고 머리말·모드 안내만 갱신한다. */
+      el.addEventListener('input', () => { syncFreeKeyInput(p); });
+      el.addEventListener('change', () => {
+        syncPoolKeys(p);
+        freeKeyStatus(p);
+        renderHeader();
+        syncModeNote();
+      });
       el.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); testProvider(p); } });
     });
 
