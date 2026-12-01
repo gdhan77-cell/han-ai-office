@@ -3860,6 +3860,7 @@ input[type=text]:focus,input[type=password]:focus,textarea:focus,.sel:focus{bord
       return;
     }
     const v = window.HanFreeAI ? HanFreeAI.keyOf(p) : '';
+    st.title = '';
     if (v && typed === v) { st.textContent = '무료 키 풀에 저장됨'; st.style.color = 'var(--ok)'; }
     else if (typed) { st.textContent = '연결 테스트로 확인하세요'; st.style.color = 'var(--ink3)'; }
     else { st.textContent = '키 없음'; st.style.color = 'var(--ink3)'; }
